@@ -103,6 +103,23 @@ connected: Bolt receiver /dev/hidraw2, slot 1
     `volumeup volumedown mute playpause nexttrack prevtrack`.
   - `{"type": "command", "command": "firefox"}` — любая команда оболочки.
 
+### Профили по приложениям (`profiles`)
+Своё кольцо для каждого приложения. Работает только в X11: под Wayland активное окно узнать нельзя, поэтому
+там используются обычные `items`. Профили проверяются по порядку, побеждает первый совпавший;
+если ни один не подошёл, используются `items` верхнего уровня.
+```json
+"profiles": [
+  {"name": "Браузер", "apps": ["firefox", "google-chrome", "chromium*"], "items": [
+    {"label": "Новая вкладка", "icon": "tab-new", "action": {"type": "keys", "keys": "ctrl+t"}},
+    {"label": "Закрыть вкладку", "icon": "window-close", "action": {"type": "keys", "keys": "ctrl+w"}}
+  ], "haptics": {"hover": "WHISPER_COLLISION"}}
+]
+```
+- `apps` — классы окон (WM_CLASS, instance или class), регистр не важен, можно использовать шаблоны (`jetbrains-*`).
+  Узнать класс окна: `python3 -m tools.probe window`, затем за 5 секунд переключитесь в нужное окно.
+- `haptics`, `gesture` — необязательные поля, переопределяют только указанные ключи для этого профиля.
+- В новом конфиге уже есть примеры профилей: браузер, IDE (IntelliJ / Android Studio), терминал, медиа (Spotify, VLC).
+
 ### Вибро (`haptics`)
 ```json
 "haptics": {"open": "WHISPER_COLLISION", "hover": "SUBTLE_COLLISION", "confirm": "DAMP_STATE_CHANGE", "cancel": null}
@@ -121,6 +138,7 @@ WHISPER_COLLISION HAPPY_ALERT ANGRY_ALERT COMPLETED SQUARE WAVE FIREWORK MAD KNO
 - Перезапуск: `pkill -f "m mxring"; setsid ./mxring.sh &`.
 - Информация о мыши (подключение, функции, кнопки, вибро): `python3 -m tools.probe info`.
 - Посмотреть события кнопок: `python3 -m tools.probe listen 01A0` (выход по Ctrl+C).
+- Какой профиль получит окно: `python3 -m tools.probe window`.
 - `No access to /dev/hidrawN`: udev-правило ещё не применилось, выключите и включите мышь.
 - `no access to /dev/uinput` (Wayland): запустите `./install.sh` ещё раз и перезайдите в систему.
 - Курсор иногда подлагивает (и без MX Ring): часто виноват автосон Bluetooth-адаптера.
@@ -147,7 +165,8 @@ mxring/keys.py        имена клавиш -> X keysym и коды клави
 mxring/actions.py     выполнение действий: XTest или uinput для клавиш, subprocess для команд
 mxring/uinput.py      виртуальная клавиатура через /dev/uinput
 mxring/overlay.py     прозрачное окно с кольцом (GTK3 + cairo)
-mxring/config.py      конфиг и значения по умолчанию для разных рабочих столов
+mxring/config.py      конфиг, значения по умолчанию, выбор профиля
+mxring/windows.py     определение активного окна (X11) для профилей
 mxring/daemon.py      демон: поток мыши + главный поток GTK
 tools/probe.py        диагностика
 NOTES.md              что выяснено о протоколе на реальной мыши

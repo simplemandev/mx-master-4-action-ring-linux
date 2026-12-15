@@ -103,6 +103,22 @@ Clockwise from the top, any number of items.
     `volumeup volumedown mute playpause nexttrack prevtrack`.
   - `{"type": "command", "command": "firefox"}` — any shell command.
 
+### Per-application profiles (`profiles`)
+A different ring for each application (X11 only; on Wayland the active window is not available, so the
+default `items` are used). Profiles are checked in order, the first match wins; no match → top-level `items`.
+```json
+"profiles": [
+  {"name": "Browser", "apps": ["firefox", "google-chrome", "chromium*"], "items": [
+    {"label": "New tab", "icon": "tab-new", "action": {"type": "keys", "keys": "ctrl+t"}},
+    {"label": "Close tab", "icon": "window-close", "action": {"type": "keys", "keys": "ctrl+w"}}
+  ], "haptics": {"hover": "WHISPER_COLLISION"}}
+]
+```
+- `apps` — window classes (WM_CLASS, instance or class), case-insensitive, wildcards allowed (`jetbrains-*`).
+  Find the class of a window: `python3 -m tools.probe window`, then click into the window within 5 seconds.
+- `haptics`, `gesture` — optional, override only the given keys for this profile.
+- New configs come with example profiles: browser, IDE (IntelliJ / Android Studio), terminal, media (Spotify, VLC).
+
 ### Haptics (`haptics`)
 ```json
 "haptics": {"open": "WHISPER_COLLISION", "hover": "SUBTLE_COLLISION", "confirm": "DAMP_STATE_CHANGE", "cancel": null}
@@ -121,6 +137,7 @@ Try one: `python3 -m tools.probe pulse KNOCK`; all of them: `python3 -m tools.pr
 - Restart: `pkill -f "m mxring"; setsid ./mxring.sh &`.
 - Mouse info (connection, features, buttons, haptics): `python3 -m tools.probe info`.
 - Watch button events: `python3 -m tools.probe listen 01A0` (Ctrl+C to stop).
+- Which profile a window gets: `python3 -m tools.probe window`.
 - `No access to /dev/hidrawN` — the udev rule is not applied yet: turn the mouse off and on.
 - `no access to /dev/uinput` (Wayland) — run `./install.sh` again and log out/in.
 - The cursor lags sometimes (also without MX Ring) — often Bluetooth adapter autosuspend:
@@ -147,7 +164,8 @@ mxring/keys.py        key names -> X keysyms and Linux key codes
 mxring/actions.py     run actions: XTest or uinput for keys, subprocess for commands
 mxring/uinput.py      virtual keyboard via /dev/uinput
 mxring/overlay.py     transparent ring window (GTK3 + cairo)
-mxring/config.py      config and per-desktop defaults
+mxring/config.py      config, per-desktop defaults, profile selection
+mxring/windows.py     active window detection (X11) for profiles
 mxring/daemon.py      the daemon: mouse thread + GTK main thread
 tools/probe.py        diagnostics
 NOTES.md              protocol findings on the real mouse (in Russian)

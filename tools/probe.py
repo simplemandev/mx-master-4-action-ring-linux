@@ -5,6 +5,7 @@
   python3 -m tools.probe pulse WAVE        # play one waveform
   python3 -m tools.probe pulse-all         # play every supported waveform
   python3 -m tools.probe listen [CID ...]  # divert buttons and print their events (Ctrl+C to stop)
+  python3 -m tools.probe window            # show the class of the window you click into within 5 s (for profiles)
 """
 import sys
 import time
@@ -71,8 +72,24 @@ def listen(dev, cids: list[int]) -> None:
         print("\nrestored")
 
 
+def window() -> None:
+    from mxring.config import load_config, select_profile
+    from mxring.windows import X11ActiveWindow
+
+    print("Switch to the window you want a profile for... (5 s)")
+    time.sleep(5)
+    w = X11ActiveWindow().get()
+    if not w:
+        sys.exit("no active window (X11 only)")
+    print(f"instance={w.instance!r} class={w.wm_class!r} title={w.title!r}")
+    print("current profile:", select_profile(load_config(), w)["name"])
+    print(f'use in config: "apps": ["{w.wm_class.lower() or w.instance.lower()}"]')
+
+
 def main() -> None:
     args = sys.argv[1:] or ["info"]
+    if args[0] == "window":
+        return window()
     dev = open_mouse()
     try:
         if args[0] == "info":

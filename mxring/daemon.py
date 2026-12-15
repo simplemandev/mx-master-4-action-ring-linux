@@ -22,13 +22,14 @@ gi.require_version("Gtk", "3.0")
 from gi.repository import GLib, Gtk  # noqa: E402
 
 from .actions import Executor  # noqa: E402
-from .config import CONFIG_PATH, load_config  # noqa: E402
+from .config import CONFIG_PATH, load_config, select_profile  # noqa: E402
 from .connection import connect, find_bluetooth, list_hidraw  # noqa: E402
 from .hidpp import F_REPROG_CONTROLS_V4, F_WIRELESS_STATUS, RECEIVER_CONNECTION, HidppDevice, HidppError  # noqa: E402
 from .mouse import Controls, Haptics  # noqa: E402
 from .overlay import RingOverlay  # noqa: E402
 from .ring import RingSelector  # noqa: E402
 from .session import SessionSetup  # noqa: E402
+from .windows import make_active_window  # noqa: E402
 
 ACTION_RING_CID = 0x01A0
 LINK_LOST = 0x40  # bit in the first parameter byte of a receiver 0x41 notification
@@ -42,6 +43,7 @@ class MouseThread(threading.Thread):
         self.app = app
         self.dev: HidppDevice | None = None
         self.stop = threading.Event()
+        self.active_window = make_active_window(app.setup.session)
 
     def run(self) -> None:
         missing_logged = False
@@ -92,14 +94,14 @@ class MouseThread(threading.Thread):
         haptics.supported_waveforms()  # warms up the feature index cache
         self._divert(controls)
 
-        cfg = self.app.cfg
-        sel = RingSelector(len(cfg["items"]), **cfg["gesture"])
+        ring = select_profile(self.app.cfg, None)
+        sel = RingSelector(len(ring["items"]), **ring["gesture"])
         held = False
         moves = 0
         last_bt_check = time.monotonic()
 
         def pulse(name_key: str) -> None:
-            name = cfg["haptics"].get(name_key)
+            name = ring["haptics"].get(name_key)
             if name:
                 haptics.pulse(name, wait=False)
 
@@ -137,17 +139,18 @@ class MouseThread(threading.Thread):
                 if pressed and not held:
                     held = True
                     moves = 0
-                    log.debug("ring opened")
-                    cfg = self.app.reload_if_changed()
-                    sel = RingSelector(len(cfg["items"]), **cfg["gesture"])
+                    window = self.active_window.get()
+                    ring = select_profile(self.app.reload_if_changed(), window)
+                    log.debug("ring opened: profile=%s window=%s", ring["name"], window)
+                    sel = RingSelector(len(ring["items"]), **ring["gesture"])
                     pulse("open")
-                    GLib.idle_add(self.app.on_open, cfg["items"])
+                    GLib.idle_add(self.app.on_open, ring["items"])
                 elif not pressed and held:
                     held = False
                     log.debug("ring closed: %d move events, selected=%s", moves, sel.selected)
                     if sel.selected is not None:
                         pulse("confirm")
-                        GLib.idle_add(self.app.on_confirm, cfg["items"][sel.selected])
+                        GLib.idle_add(self.app.on_confirm, ring["items"][sel.selected])
                     else:
                         pulse("cancel")
                         GLib.idle_add(self.app.on_cancel)
@@ -185,7 +188,7 @@ class App:
             if mtime != self._mtime:
                 self._mtime = mtime
                 self.cfg = load_config()
-                log.info("config reloaded: %d items", len(self.cfg["items"]))
+                log.info("config reloaded: %d items, %d profiles", len(self.cfg["items"]), len(self.cfg["profiles"]))
         except Exception as e:
             log.error("config not reloaded, fix %s: %s", CONFIG_PATH, e)
         return self.cfg
