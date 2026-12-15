@@ -95,6 +95,7 @@ class MouseThread(threading.Thread):
         cfg = self.app.cfg
         sel = RingSelector(len(cfg["items"]), **cfg["gesture"])
         held = False
+        moves = 0
         last_bt_check = time.monotonic()
 
         def pulse(name_key: str) -> None:
@@ -135,12 +136,15 @@ class MouseThread(threading.Thread):
                 pressed = ACTION_RING_CID in value
                 if pressed and not held:
                     held = True
+                    moves = 0
+                    log.debug("ring opened")
                     cfg = self.app.reload_if_changed()
                     sel = RingSelector(len(cfg["items"]), **cfg["gesture"])
                     pulse("open")
                     GLib.idle_add(self.app.on_open, cfg["items"])
                 elif not pressed and held:
                     held = False
+                    log.debug("ring closed: %d move events, selected=%s", moves, sel.selected)
                     if sel.selected is not None:
                         pulse("confirm")
                         GLib.idle_add(self.app.on_confirm, cfg["items"][sel.selected])
@@ -148,9 +152,10 @@ class MouseThread(threading.Thread):
                         pulse("cancel")
                         GLib.idle_add(self.app.on_cancel)
             elif ev_kind == "move" and held:
+                moves += 1
                 if sel.feed(*value) and sel.selected is not None:
                     pulse("hover")
-                GLib.idle_add(self.app.on_move, sel.selected, sel.x, sel.y, sel.radius)
+                self.app.post_move(sel.selected, sel.x, sel.y, sel.radius)
 
     def restore(self) -> None:
         """Give the button back to the system on exit."""
@@ -170,6 +175,8 @@ class App:
         self.overlay = RingOverlay(cfg["items"])
         self.executor = Executor(setup.keys)
         self.mouse = MouseThread(self)
+        self._move_state = None  # latest movement, drawn by at most one queued GTK callback
+        self._move_lock = threading.Lock()
 
     def reload_if_changed(self) -> dict:
         """Re-read the config if the file changed since last time. Keeps the old one if the new is broken."""
@@ -188,8 +195,19 @@ class App:
         self.overlay.show_ring(self.setup.position)
         return False
 
-    def on_move(self, selected, x, y, radius) -> bool:
-        self.overlay.update(selected, x, y, radius)
+    def post_move(self, selected, x, y, radius) -> None:
+        """Called from the mouse thread. Coalesces bursts of movement into one redraw."""
+        with self._move_lock:
+            schedule = self._move_state is None
+            self._move_state = (selected, x, y, radius)
+        if schedule:
+            GLib.idle_add(self.on_move)
+
+    def on_move(self) -> bool:
+        with self._move_lock:
+            state, self._move_state = self._move_state, None
+        if state:
+            self.overlay.update(*state)
         return False
 
     def on_confirm(self, item: dict) -> bool:

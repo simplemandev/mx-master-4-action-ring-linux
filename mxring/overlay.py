@@ -29,6 +29,8 @@ class RingOverlay(Gtk.Window):
         self.selected: int | None = None
         self.vector = (0.0, 0.0, 1.0)  # x, y, radius — position of the "virtual pointer" dot
         self._icons: dict[str, object] = {}
+        self._frames: dict[int | None, cairo.ImageSurface] = {}  # pre-rendered ring per selected item
+        self._frames_items: list[dict] | None = None
 
         self.set_app_paintable(True)
         self.set_default_size(SIZE, SIZE)
@@ -75,11 +77,30 @@ class RingOverlay(Gtk.Window):
         return self._icons[name]
 
     def _on_draw(self, _widget, cr) -> bool:
+        # The ring only changes when the selection changes, so it is rendered once per selected item
+        # and cached; each frame just copies it and draws the pointer dot (cheap at ~60 events/s).
+        if self._frames_items is not self.items:
+            self._frames = {}
+            self._frames_items = self.items
+        frame = self._frames.get(self.selected)
+        if frame is None:
+            frame = cairo.ImageSurface(cairo.FORMAT_ARGB32, SIZE, SIZE)
+            self._render_ring(cairo.Context(frame))
+            self._frames[self.selected] = frame
         cr.set_operator(cairo.OPERATOR_SOURCE)
-        cr.set_source_rgba(0, 0, 0, 0)
+        cr.set_source_surface(frame, 0, 0)
         cr.paint()
         cr.set_operator(cairo.OPERATOR_OVER)
 
+        c = SIZE / 2
+        x, y, radius = self.vector
+        scale = (INNER - 10) / radius
+        cr.arc(c + x * scale, c + y * scale, 3.5, 0, 2 * math.pi)
+        cr.set_source_rgba(*ACTIVE)
+        cr.fill()
+        return False
+
+    def _render_ring(self, cr) -> None:
         c = SIZE / 2
         n = len(self.items)
         width = 2 * math.pi / n
@@ -110,12 +131,6 @@ class RingOverlay(Gtk.Window):
         cr.fill()
         label = self.items[self.selected]["label"] if self.selected is not None else "✕"
         self._text(cr, label, c, c, 11 if self.selected is not None else 18)
-        x, y, radius = self.vector
-        scale = (INNER - 10) / radius
-        cr.arc(c + x * scale, c + y * scale, 3.5, 0, 2 * math.pi)
-        cr.set_source_rgba(*ACTIVE)
-        cr.fill()
-        return False
 
     @staticmethod
     def _text(cr, text: str, x: float, y: float, size: float) -> None:
