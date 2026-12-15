@@ -1,3 +1,6 @@
-# Give the logged-in user access to Logitech HID++ devices over Bluetooth (0005) and USB/receiver (0003).
+# MX Ring: access for the logged-in user (TAG+="uaccess"), no sudo needed at runtime.
+# Logitech HID++ devices over Bluetooth (bus 0005) and USB / Bolt receiver (bus 0003):
 KERNEL=="hidraw*", SUBSYSTEM=="hidraw", KERNELS=="0005:046D:*", TAG+="uaccess"
 KERNEL=="hidraw*", SUBSYSTEM=="hidraw", KERNELS=="0003:046D:*", TAG+="uaccess"
+# Virtual keyboard for key actions on Wayland:
+KERNEL=="uinput", SUBSYSTEM=="misc", TAG+="uaccess", OPTIONS+="static_node=uinput"

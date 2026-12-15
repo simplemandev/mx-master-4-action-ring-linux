@@ -1,52 +1,76 @@
-"""Execute ring item actions on X11."""
+"""Execute ring item actions. Key combos go through XTest (X11) or uinput (Wayland/any)."""
 
 from __future__ import annotations
 
 import logging
 import subprocess
 
-from Xlib import XK, display
-from Xlib.ext import xtest
+from .keys import keysym_name, linux_code, parse_combo
 
 log = logging.getLogger(__name__)
 
-ALIASES = {
-    "ctrl": "Control_L", "control": "Control_L", "alt": "Alt_L", "shift": "Shift_L",
-    "super": "Super_L", "win": "Super_L", "meta": "Super_L",
-    "enter": "Return", "esc": "Escape", "tab": "Tab", "space": "space", "backspace": "BackSpace",
-    "delete": "Delete", "del": "Delete", "home": "Home", "end": "End",
-    "pageup": "Prior", "pagedown": "Next", "up": "Up", "down": "Down", "left": "Left", "right": "Right",
-}
 
+class XTestKeys:
+    """X11 only: synthesizes key events in the X server."""
 
-class Executor:
     def __init__(self):
+        from Xlib import XK, display  # imported lazily: not needed on Wayland
+        from Xlib.ext import xtest
+
+        XK.load_keysym_group("xf86")
+        self._XK, self._xtest = XK, xtest
         self.display = display.Display()
 
     def _keycode(self, name: str) -> int:
-        sym_name = ALIASES.get(name.lower(), name)
-        for candidate in (sym_name, sym_name.capitalize(), sym_name.upper()):
-            sym = XK.string_to_keysym(candidate)
-            if sym:
-                code = self.display.keysym_to_keycode(sym)
-                if code:
-                    return code
-        raise ValueError(f"unknown key: {name}")
+        sym = self._XK.string_to_keysym(keysym_name(name))
+        code = self.display.keysym_to_keycode(sym) if sym else 0
+        if not code:
+            raise ValueError(f"key '{name}' is not on the current X keyboard map")
+        return code
 
-    def press_keys(self, combo: str) -> None:
-        """combo like 'ctrl+shift+t': press all in order, release in reverse."""
-        codes = [self._keycode(k.strip()) for k in combo.split("+")]
+    def press(self, names: list[str]) -> None:
+        codes = [self._keycode(n) for n in names]
         for code in codes:
-            xtest.fake_input(self.display, 2, code)  # 2 = KeyPress
+            self._xtest.fake_input(self.display, 2, code)  # 2 = KeyPress
         for code in reversed(codes):
-            xtest.fake_input(self.display, 3, code)  # 3 = KeyRelease
+            self._xtest.fake_input(self.display, 3, code)  # 3 = KeyRelease
         self.display.sync()
+
+
+class UinputKeys:
+    """Kernel-level virtual keyboard: works on Wayland and X11."""
+
+    def __init__(self):
+        from .uinput import UinputKeyboard
+
+        self.kbd = UinputKeyboard()
+
+    def press(self, names: list[str]) -> None:
+        self.kbd.press([linux_code(n) for n in names])
+
+
+def make_keys(backend: str):
+    try:
+        return UinputKeys() if backend == "uinput" else XTestKeys()
+    except PermissionError:
+        log.error("no access to /dev/uinput: run ./install.sh (udev rule) and re-login; key actions disabled")
+    except Exception:
+        log.exception("key backend '%s' failed; key actions disabled", backend)
+    return None
+
+
+class Executor:
+    def __init__(self, keys_backend: str):
+        self.keys = make_keys(keys_backend)
 
     def run(self, action: dict) -> None:
         kind = action.get("type")
         try:
             if kind == "keys":
-                self.press_keys(action["keys"])
+                if self.keys is None:
+                    log.error("key action skipped: no working key backend")
+                    return
+                self.keys.press(parse_combo(action["keys"]))
             elif kind == "command":
                 subprocess.Popen(action["command"], shell=True, start_new_session=True,
                                  stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)

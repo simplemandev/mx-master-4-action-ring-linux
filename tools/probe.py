@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Reconnaissance tool for MX Master 4 over HID++.
+"""Diagnostics for MX Master 4 over HID++ (Bluetooth or Bolt).
 
-  python3 -m tools.probe info              # protocol, features, buttons, haptics
+  python3 -m tools.probe info              # connection, features, buttons, haptics
   python3 -m tools.probe pulse WAVE        # play one waveform
   python3 -m tools.probe pulse-all         # play every supported waveform
   python3 -m tools.probe listen [CID ...]  # divert buttons and print their events (Ctrl+C to stop)
@@ -9,27 +9,29 @@
 import sys
 import time
 
-from mxring.hidpp import HidppDevice, find_hidraw
+from mxring.connection import connect
 from mxring.mouse import Controls, Haptics
 
 KNOWN_FEATURES = {0x0000: "ROOT", 0x0001: "FEATURE_SET", 0x0003: "DEVICE_FW_VERSION", 0x0005: "DEVICE_NAME",
                   0x1000: "BATTERY_STATUS", 0x1004: "UNIFIED_BATTERY", 0x1B04: "REPROG_CONTROLS_V4",
-                  0x19B0: "HAPTIC", 0x2111: "SMART_SHIFT_V2", 0x2121: "HIRES_WHEEL", 0x2150: "THUMB_WHEEL",
-                  0x2201: "ADJUSTABLE_DPI", 0x6501: "GESTURE_2", 0x1814: "CHANGE_HOST", 0x1815: "HOSTS_INFO"}
+                  0x19B0: "HAPTIC", 0x1D4B: "WIRELESS_DEVICE_STATUS", 0x2111: "SMART_SHIFT_V2",
+                  0x2121: "HIRES_WHEEL", 0x2150: "THUMB_WHEEL", 0x2201: "ADJUSTABLE_DPI", 0x6501: "GESTURE_2",
+                  0x1814: "CHANGE_HOST", 0x1815: "HOSTS_INFO"}
 
 
-def open_mouse() -> HidppDevice:
-    path = find_hidraw()
-    if not path:
-        sys.exit("MX Master 4 hidraw device not found (is it connected?)")
+def open_mouse():
     try:
-        return HidppDevice(path)
-    except PermissionError:
-        sys.exit(f"No access to {path}. Install the udev rule (see README).")
+        conn = connect()
+    except PermissionError as e:
+        sys.exit(f"No access: {e}. Install the udev rule (./install.sh) and reconnect the mouse.")
+    if not conn:
+        sys.exit("MX Master 4 not found over Bluetooth or Bolt (is it connected and awake?)")
+    print("connection:", conn.describe())
+    return conn.device
 
 
-def info(dev: HidppDevice) -> None:
-    print("device:", dev.path, "HID++ protocol", "%d.%d" % dev.protocol_version())
+def info(dev) -> None:
+    print("name:", dev.name(), "| HID++ protocol", "%d.%d" % dev.protocol_version())
     print("\nfeatures:")
     for idx, fid, ver in dev.list_features():
         print(f"  [{idx:2d}] 0x{fid:04X} v{ver} {KNOWN_FEATURES.get(fid, '')}")
@@ -42,7 +44,7 @@ def info(dev: HidppDevice) -> None:
     print("waveforms:", ", ".join(h.supported_waveforms()))
 
 
-def listen(dev: HidppDevice, cids: list[int]) -> None:
+def listen(dev, cids: list[int]) -> None:
     ctl = Controls(dev)
     if not cids:
         cids = [c.cid for c in ctl.list() if c.divertable]
@@ -51,14 +53,16 @@ def listen(dev: HidppDevice, cids: list[int]) -> None:
     print("diverted:", ", ".join(f"0x{c:04X}" for c in cids), "- press buttons, Ctrl+C to stop")
     try:
         while True:
-            pkt = dev.pending.pop(0) if dev.pending else dev.read_packet(None)
+            pkt = dev.next_event(None)
+            if pkt is None:
+                continue
             ev = ctl.parse_event(pkt)
             stamp = time.strftime("%H:%M:%S")
             if ev:
                 kind, val = ev
                 print(stamp, kind, [f"0x{c:04X}" for c in val] if kind == "buttons" else val)
             else:
-                print(stamp, f"other: fidx=0x{pkt.feature_index:02X} fn=0x{pkt.function:02X} data={pkt.data.hex()}")
+                print(stamp, f"other: {pkt.raw.hex()}")
     except KeyboardInterrupt:
         pass
     finally:

@@ -41,12 +41,18 @@ class RingOverlay(Gtk.Window):
 
     # --- public API (call from the GTK thread) --------------------------------
 
-    def show_at_pointer(self) -> None:
+    def show_ring(self, position: str = "pointer") -> None:
+        """position: "pointer" = centered on the cursor (X11), "center" = center of the primary monitor."""
         self.selected = None
         self.vector = (0.0, 0.0, 1.0)
         display = Gdk.Display.get_default()
-        _screen, px, py = display.get_default_seat().get_pointer().get_position()[0:3]
-        geo = display.get_monitor_at_point(px, py).get_geometry()
+        if position == "pointer":
+            _screen, px, py = display.get_default_seat().get_pointer().get_position()[0:3]
+            geo = display.get_monitor_at_point(px, py).get_geometry()
+        else:
+            monitor = display.get_primary_monitor() or display.get_monitor(0)
+            geo = monitor.get_geometry()
+            px, py = geo.x + geo.width // 2, geo.y + geo.height // 2
         x = min(max(px - SIZE // 2, geo.x), geo.x + geo.width - SIZE)
         y = min(max(py - SIZE // 2, geo.y), geo.y + geo.height - SIZE)
         self.move(x, y)
