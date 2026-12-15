@@ -34,8 +34,10 @@ class HidrawNode:
 
     @property
     def speaks_hidpp(self) -> bool:
-        # HID++ interfaces declare the vendor usage page 0xFF00 (bytes 06 00 FF)
-        return b"\x06\x00\xff" in self.report_descriptor
+        # HID++ interface: vendor usage page 0xFF00 + usage 1 (06 00 FF 09 01) and short report id 0x10 (85 10).
+        # Checking only "06 00 FF" is not enough: Bolt's touchpad interface contains it too.
+        d = self.report_descriptor
+        return b"\x06\x00\xff\x09\x01" in d and b"\x85\x10" in d
 
 
 def list_hidraw(root: Path = SYSFS_HIDRAW) -> list[HidrawNode]:

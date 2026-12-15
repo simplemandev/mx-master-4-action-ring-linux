@@ -7,6 +7,8 @@ from mxring.hidpp import HidppError
 from tests.fake_receiver import FakeReceiver
 
 HIDPP_DESC = bytes.fromhex("06 00 ff 09 01 a1 01 85 10".replace(" ", ""))
+# real Bolt touchpad interface fragment: contains 06 00 ff but is not HID++
+TOUCHPAD_DESC = bytes.fromhex("050d0905a10185280922" "26ff000600ff09c5b102c0")
 MOUSE_DESC = bytes.fromhex("05 01 09 02 a1 01".replace(" ", ""))
 
 
@@ -26,6 +28,7 @@ class DiscoveryTest(unittest.TestCase):
                 "hidraw0": ("0003:000004F3:00003283", "Touchpad", MOUSE_DESC),
                 "hidraw1": ("0003:0000046D:0000C548", "Logitech USB Receiver", MOUSE_DESC),
                 "hidraw2": ("0003:0000046D:0000C548", "Logitech USB Receiver", HIDPP_DESC),
+                "hidraw5": ("0003:0000046D:0000C548", "Logitech USB Receiver", TOUCHPAD_DESC),
                 "hidraw7": ("0005:0000046D:0000B042", "Logitech MX Master 4", HIDPP_DESC),
             })
             nodes = list_hidraw(root)

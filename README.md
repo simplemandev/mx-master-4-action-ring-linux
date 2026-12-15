@@ -132,7 +132,7 @@ Try one: `python3 -m tools.probe pulse KNOCK`; all of them: `python3 -m tools.pr
 | | Status |
 |---|---|
 | Mint 22.1 Cinnamon, X11, Bluetooth | tested on hardware |
-| Bolt receiver | implemented and covered by tests with an emulated receiver; not yet tried on hardware |
+| Bolt receiver (Mint 22.1, X11) | tested on hardware: auto-switch Bluetooth ↔ Bolt via Easy-Switch, ring, haptics |
 | Wayland (Ubuntu GNOME) | implemented; not yet tried on a real Wayland session |
 
 ## Project layout

@@ -132,7 +132,7 @@ WHISPER_COLLISION HAPPY_ALERT ANGRY_ALERT COMPLETED SQUARE WAVE FIREWORK MAD KNO
 | | Статус |
 |---|---|
 | Mint 22.1 Cinnamon, X11, Bluetooth | проверено на реальной мыши |
-| Приёмник Bolt | реализовано и покрыто тестами с эмулятором приёмника; на реальном приёмнике ещё не проверялось |
+| Приёмник Bolt (Mint 22.1, X11) | проверено на реальной мыши: автопереключение Bluetooth ↔ Bolt через Easy-Switch, кольцо, вибро |
 | Wayland (Ubuntu GNOME) | реализовано; в реальной Wayland-сессии ещё не проверялось |
 
 ## Устройство проекта
