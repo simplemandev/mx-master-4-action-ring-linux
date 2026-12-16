@@ -15,7 +15,7 @@ HID++ is Logitech's vendor protocol. Every packet looks like:
 Errors: HID++ 2.0 replies [.., 0xFF, feature_index, function|sw_id, code],
         HID++ 1.0 (receivers) reply [.., 0x8F, feature_index, function|sw_id, code].
 
-Protocol details were taken from Solaar (lib/logitech_receiver).
+Protocol details were learned from the Solaar source code (lib/logitech_receiver).
 """
 
 from __future__ import annotations

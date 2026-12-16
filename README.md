@@ -175,4 +175,13 @@ Tests: `python3 -m unittest -v`.
 How it works: the daemon temporarily *diverts* the Action Ring button (control ID `0x01A0`) together with
 mouse movement (rawXY). While the button is held, the mouse sends the press and the movement as HID++
 notifications instead of moving the cursor. A haptic tick is one HID++ command `0x19B0/0x40 <waveform>`.
-Protocol details come from [Solaar](https://github.com/pwr-Solaar/Solaar).
+HID++ protocol details were learned from the [Solaar](https://github.com/pwr-Solaar/Solaar) source code.
+
+## Disclaimer
+
+This is an unofficial project. It is not affiliated with or endorsed by Logitech. "Logitech", "MX Master",
+"Logi Bolt" and "Logi Options+" are trademarks of Logitech.
+
+The software is provided as is, without warranty of any kind. Use it at your own risk.
+The installer adds a udev rule that gives your user access to `/dev/uinput` and to the mouse's
+`/dev/hidraw*` device.
